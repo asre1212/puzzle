@@ -5,9 +5,10 @@ import {puzzleUI} from './puzzle-ui.js';
 import {answers,words} from './words.js';
 const APP_VERSION='1.4.1';
 const allowed=new Set([...words,...answers]), KEY='wordgarden-v1', $=s=>document.querySelector(s), main=$('#main');
+window.backup = TrackerBackup.setup({id:'puzzle', validate: value => Boolean(validateState(value,answers,allowed)), read: () => JSON.parse(localStorage.getItem(KEY)||'null'), write: value => localStorage.setItem(KEY,JSON.stringify(validateState(value,answers,allowed)))});
 let state=newState(), view='today', draft='', today=dayKey(), toastTimer, offlineReady=false, storageOK=true, recoveryRaw=null;
 try {const raw=localStorage.getItem(KEY);if(raw)state=validateState(JSON.parse(raw),answers,allowed);}catch(e){storageOK=false;try{recoveryRaw=localStorage.getItem(KEY);}catch{}setTimeout(()=>toast('Saved data could not be loaded. Export it in Settings before resetting.'),400);}
-function save(){if(recoveryRaw!==null){storageOK=false;connection();return;}try{localStorage.setItem(KEY,JSON.stringify(state));storageOK=true;}catch{storageOK=false;toast('Unable to save on this device. Export a backup in Settings.');}connection();}
+function save(){if(recoveryRaw!==null){storageOK=false;connection();return;}try{localStorage.setItem(KEY,JSON.stringify(state));window.backup.capture();storageOK=true;}catch{storageOK=false;toast('Unable to save on this device. Export a backup in Settings.');}connection();}
 function toast(s){$('#toast').textContent=s;$('#toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').style.display='none',3600);}
 const puzzles=puzzleUI({$,main,toast,save,confirmAction,showDialog,state:()=>state,today:()=>today,view:()=>view});
 const semantic=semanticUI({$,main,toast,save,confirmAction,state:()=>state,today:()=>today});
@@ -37,6 +38,7 @@ function renderSettings(){main.innerHTML=`<section class="section"><div class="s
 $('#splash-preview').onclick=()=>previewSplash($('#splash-preview-theme').value);
 $('#check-update').onclick=()=>checkForUpdate(true);
 for(const k of ['contrast','motion'])$('#'+k).onchange=e=>{state.settings[k]=e.target.checked;applySettings();save();};
+$('#backup').insertAdjacentHTML('beforebegin','<button type="button" onclick="window.backup.open()">Auto Backup</button>');
 $('#backup').onclick=()=>{let raw;try{raw=localStorage.getItem(KEY);}catch{}download(recoveryRaw!==null?recoveryRaw:JSON.stringify(state,null,2),'wordgarden-backup-'+today+'.json');};
 $('#restore').onclick=()=>$('#backup-file').click();$('#backup-file').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{if(file.size>5000000)throw Error('Backup is too large. Maximum 5 MB.');const restored=validateState(JSON.parse(await file.text()),answers,allowed);confirmAction('Restore this backup?','This replaces the games and settings currently on this device. Export your current progress first if you want to keep it.',()=>{recoveryRaw=null;state=restored;draft='';save();render();toast('Backup restored.');});}catch(err){toast(err.message||'Could not read backup.');}e.target.value='';};
 $('#reset').onclick=()=>confirmAction('Reset all progress?','This permanently removes all four games, unfinished puzzles, history, and preferences from this browser. Export a backup first if you want to keep them.',()=>{recoveryRaw=null;state=newState();save();render();toast('Progress reset.');});}
